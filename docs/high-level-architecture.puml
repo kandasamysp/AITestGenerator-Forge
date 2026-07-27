@@ -1,0 +1,44 @@
+@startuml high-level-architecture
+skinparam linetype ortho
+skinparam backgroundColor #ffffff
+
+package "Frontend Layer" {
+    rectangle "Forge UI Kit App" as UI #E1F5FF
+}
+
+package "API Gateway & Backend" {
+    rectangle "Forge Backend" as Backend #C8E6C9
+}
+
+package "Data Layer" {
+    rectangle "Forge SQL Database" as SQL #F3E5F5
+    rectangle "Object Store" as ObjectStore #F3E5F5
+}
+
+package "Microservices" {
+    rectangle "AI Service" as AI #FFECB3
+    rectangle "Jira Connector" as JIRA #FFECB3
+    rectangle "Test Executor" as EXEC #FFECB3
+    rectangle "Script Manager" as SCRIPT #FFECB3
+}
+
+package "External Systems" {
+    rectangle "LLM Providers" as LLM #FFCCBC
+    rectangle "Jira Cloud" as JIRACLOUD #FFCCBC
+    rectangle "Zephyr Scale" as ZEPHYR #FFCCBC
+}
+
+UI --> Backend: HTML Requests
+Backend --> SQL: Query/Insert
+Backend --> ObjectStore: File Ops
+Backend --> AI: Generate Tests
+Backend --> JIRA: Project Data
+Backend --> EXEC: Execute Plan
+Backend --> SCRIPT: Manage Scripts
+
+AI --> LLM: Prompts
+JIRA --> JIRACLOUD: API Calls
+JIRA --> ZEPHYR: Sync Tests
+EXEC --> SCRIPT: Load Scripts
+
+@enduml

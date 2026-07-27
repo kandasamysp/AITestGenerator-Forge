@@ -1,0 +1,99 @@
+@startuml tenant-based-db-management
+skinparam linetype ortho
+skinparam backgroundColor #ffffff
+skinparam entity {
+    BackgroundColor<<core>> #E3F2FD
+    BackgroundColor<<testmgmt>> #F0F4C3
+    BackgroundColor<<execution>> #FCE4EC
+    BackgroundColor<<automation>> #E0F2F1
+}
+
+package "Core Tenant" as CorePkg {
+    entity TENANT <<core>> {
+        * **id**: UUID [PK]
+        --
+        * name: string
+        * workspace_id: UUID
+        * created_at: timestamp
+        * status: string
+    }
+}
+
+package "Test Management" as TestMgmtPkg {
+    entity TEST_CASE <<testmgmt>> {
+        * **id**: UUID [PK]
+        --
+        * tenant_id: UUID [FK]
+        * project_key: string
+        * name: string
+        * status: DRAFT | READY | ARCHIVED
+        * version: int
+    }
+    
+    entity TEST_STEP <<testmgmt>> {
+        * **id**: UUID [PK]
+        --
+        * test_case_id: UUID [FK]
+        * step_number: int
+        * action: text
+        * expected_result: text
+    }
+    
+    entity TEST_CYCLE <<testmgmt>> {
+        * **id**: UUID [PK]
+        --
+        * tenant_id: UUID [FK]
+        * name: string
+        * start_date: date
+        * end_date: date
+        * status: PLANNED | ACTIVE | CLOSED
+    }
+}
+
+package "Execution Tracking" as ExecutionPkg {
+    entity TEST_EXECUTION <<execution>> {
+        * **id**: UUID [PK]
+        --
+        * test_case_id: UUID [FK]
+        * test_cycle_id: UUID [FK]
+        * result: PASS | FAIL | BLOCKED
+        * executed_by: string
+        * executed_at: timestamp
+        * notes: text
+    }
+}
+
+package "Automation Library" as AutomationPkg {
+    entity SCRIPT <<automation>> {
+        * **id**: UUID [PK]
+        --
+        * tenant_id: UUID [FK]
+        * name: string
+        * language: PYTHON | JS | JAVA
+        * framework: SELENIUM | PYTEST
+        * version: int
+    }
+    
+    entity SCRIPT_USAGE <<automation>> {
+        * **id**: UUID [PK]
+        --
+        * test_case_id: UUID [FK]
+        * script_id: UUID [FK]
+        * used_at: timestamp
+    }
+}
+
+' Relationships
+TENANT ||--o{ TEST_CASE: owns
+TENANT ||--o{ TEST_CYCLE: owns
+TENANT ||--o{ SCRIPT: owns
+
+TEST_CASE ||--o{ TEST_STEP: contains
+TEST_CASE ||--o{ SCRIPT_USAGE: uses
+TEST_CASE ||--o{ TEST_EXECUTION: has
+
+TEST_CYCLE ||--o{ TEST_EXECUTION: groups
+
+SCRIPT ||--o{ SCRIPT_USAGE: referenced_by
+
+@enduml
