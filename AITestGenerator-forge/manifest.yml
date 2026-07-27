@@ -1,0 +1,21 @@
+modules:
+  jira:projectPage:
+    - key: aitestgenerator-project-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: AITestGenerator
+      routePrefix: hello-world
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/c3faf289-1a41-42f7-b523-bb1ac85ab7ae
