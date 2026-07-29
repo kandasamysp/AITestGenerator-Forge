@@ -34,28 +34,33 @@ A next-generation test management application built on Atlassian Forge, designed
 
 ### High-Level Architecture
 
-The system is built with a modular architecture separating the Forge frontend, backend services, and microservices layer.
+The app is built entirely as a single Forge deployable, no self-hosted microservices or infrastructure to run. This keeps the "native Jira experience" claim honest, keeps operating cost near zero, and avoids the extra Marketplace security review that comes with routing customer data through externally-hosted services.
 
 ![High-Level Architecture Diagram](docs/high-level-architecture.png)
 
 **Key Components:**
-- **Jira Cloud Environment**: Forge UI Kit for frontend, Forge Backend for API, Forge SQL/Object Store for data
-- **Microservices Layer**: AI Service, Jira Integration, Test Execution, Script Library
-- **External Systems**: LLM providers, Jira Cloud/Data Center, Zephyr Scale integration
+- **Forge UI Kit**: project page frontend, rendered natively inside Jira
+- **Forge Functions**: resolvers for test case/cycle CRUD, AI generation, and CI result ingestion (via a `webtrigger`)
+- **Forge SQL**: structured data — test cases, cycles, executions
+- **Forge Custom Entities / KVS**: scripts, config, cache
+- **External calls made directly from Forge functions via declared egress** (no middle-tier to host or scale): LLM provider for AI generation, CI/CD systems (Jenkins, GitHub Actions) for pushing automation results, and Zephyr Scale/Xray APIs for one-time migration import
 
-### Multi-Tenant Database Design
+There is intentionally no "AI Service", "Jira Integration", or "Script Library" microservice — Forge functions already have first-class access to Jira's REST API (`asUser`/`asApp`) and can call an LLM API directly, so a separate hosted service would only add latency, cost, and deployment surface without buying anything.
 
-The database is structured to support multi-tenant scenarios with proper data isolation.
+### Database Schema
 
-![Database Schema Diagram](docs/tenant-based-db-management.png)
+Tenant isolation is handled by the Forge platform (each app installation gets its own Forge SQL database), so the schema itself only models the product domain.
+
+![Database Schema Diagram](docs/db-schema.png)
 
 **Core Entities:**
-- **TENANT**: Organization/workspace isolation
-- **TEST_CASE**: Test specifications and steps
+- **TEST_CASE**: Test specifications; supports `CLASSIC` and `BDD` templates, links to a Jira requirement via `requirement_issue_key`, and tracks `source_system`/`source_id` for cases migrated from Zephyr/Xray/CSV
+- **TEST_STEP**: Individual test actions; `keyword` (GIVEN/WHEN/THEN/AND) is set for BDD steps, null for classic steps
 - **TEST_CYCLE**: Test execution cycles and planning
-- **SCRIPT**: Reusable automation scripts
-- **TEST_STEP**: Individual test actions
-- **TEST_EXECUTION**: Execution results and tracking
+- **TEST_EXECUTION**: Execution results and tracking, including whether a result came from a manual run or CI (`triggered_by`, `ci_run_id`)
+- **SCRIPT**: Reusable automation scripts, tagged by language and automation framework (Selenium, Cucumber, TestNG, JUnit, Playwright, Cypress, Katalon, Robot Framework)
+- **SCRIPT_USAGE**: Links scripts to the test cases that use them
+- **REPORT_SCHEDULE**: Scheduled report generation (PDF/Excel), driven by a Forge `scheduledTrigger`
 
 ## Features
 
@@ -96,33 +101,18 @@ The database is structured to support multi-tenant scenarios with proper data is
 ---
 ## 🛠️ Tech Stack
 
-### Forge App
+### Forge App (the whole product)
 
 | Component | Technology | Purpose |
 |-----------|-----------|---------|
-| Framework | Atlassian Forge | Native Jira integration |
-| Backend | Node.js + TypeScript | Serverless functions |
+| Framework | Atlassian Forge | Native Jira integration, single deployable |
+| Backend | Node.js (Forge Functions) | Resolvers, webtrigger, scheduledTrigger |
 | Frontend | Forge UI Kit | Native Jira UI components |
-| Database | Forge SQL + Object Store | Secure data storage |
+| Database | Forge SQL | Test cases, cycles, executions |
+| Storage | Forge Custom Entities / KVS | Scripts, config, cache |
+| AI | Direct LLM API call (egress) | Test/script generation, no hosted AI service |
 
-### Microservices
-
-| Service | Technology | Purpose | Key Spring Ecosystem Components |
-|---------|-----------|---------|--------------------------------|
-| AI Service | Java 21 + Spring Boot | LLM integration and test generation | Spring AI, Spring WebFlux, Spring Boot Starter OpenAI |
-| Jira Integration | Java 21 + Spring Boot | Jira/Zephyr API integration | Spring Web, Spring WebClient, Camel Jira Starter |
-| Test Execution | Java 21 + Spring Boot | Test execution orchestration | Spring Scheduling, Spring Data JPA, Spring Cloud Stream |
-| Script Library | Java 21 + Spring Boot | Script management and storage | Spring Data JPA, Spring Cache (Redis), Spring Validation |
-
-### Infrastructure
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| Containerization | Docker | Service containerization |
-| Orchestration | Kubernetes | Production deployment |
-| Message Queue | Redis | Job queuing for test execution |
-| API Gateway | Nginx | Service routing and load balancing |
-| Monitoring | Prometheus + Grafana | Metrics and monitoring |
+There is no separate microservices layer, Docker, Kubernetes, Redis, Nginx, or Prometheus/Grafana stack to build or operate. Everything ships and scales as part of the Forge app. If test execution orchestration ever needs to run longer than Forge's function timeout allows, the only external piece to consider is a thin CI relay (e.g. a Jenkins webhook target) — not a hosted service with its own database.
 
 ---
 
@@ -138,12 +128,13 @@ AITestGenerator/
 │   │   └── resolvers/
 │   │       └── index.js               # GraphQL resolvers
 │   ├── AGENTS.md                      # Agent configurations
-│   ├── manifest.yml                   # Forge manifest
+│   ├── manifest.yml                   # Forge manifest (scopes, egress permissions)
 │   ├── package.json                   # Dependencies
 │   └── .eslintrc                      # Linting rules
 ├── docs/                              # Documentation & diagrams
 │   ├── high-level-architecture.puml   # Architecture diagram
-│   └── tenant-based-db-management.puml # Database schema
+│   ├── db-schema.puml                 # Database schema
+│   └── roadmap.md                     # Feature roadmap vs. competitors
 └── README.md                          # This file
 ```
 
@@ -152,10 +143,9 @@ AITestGenerator/
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 18+ or Java 21+
+- Node.js 18+
 - Forge CLI
-- Docker (for microservices)
-- Kubernetes cluster (for production)
+- An API key for the chosen LLM provider (for AI test generation)
 
 ### Installation
 
@@ -217,9 +207,11 @@ forge deploy --no-account
 
 See the complete architecture and database schema diagrams:
 - **[High-Level Architecture](docs/high-level-architecture.png)** - System components and data flow
-- **[Database Schema](docs/tenant-based-db-management.png)** - Entity relationships and multi-tenant design
+- **[Database Schema](docs/db-schema.png)** - Entity relationships
 
-Source files: [high-level-architecture.puml](docs/high-level-architecture.puml) | [tenant-based-db-management.puml](docs/tenant-based-db-management.puml)
+Source files: [high-level-architecture.puml](docs/high-level-architecture.puml) | [db-schema.puml](docs/db-schema.puml)
+
+See **[docs/roadmap.md](docs/roadmap.md)** for the phased feature plan to reach parity with, and differentiate from, competitors like AIO Tests, Zephyr Scale, and Xray.
 
 
 

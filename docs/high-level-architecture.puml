@@ -2,43 +2,44 @@
 skinparam linetype ortho
 skinparam backgroundColor #ffffff
 
-package "Frontend Layer" {
-    rectangle "Forge UI Kit App" as UI #E1F5FF
-}
-
-package "API Gateway & Backend" {
-    rectangle "Forge Backend" as Backend #C8E6C9
-}
-
-package "Data Layer" {
-    rectangle "Forge SQL Database" as SQL #F3E5F5
-    rectangle "Object Store" as ObjectStore #F3E5F5
-}
-
-package "Microservices" {
-    rectangle "AI Service" as AI #FFECB3
-    rectangle "Jira Connector" as JIRA #FFECB3
-    rectangle "Test Executor" as EXEC #FFECB3
-    rectangle "Script Manager" as SCRIPT #FFECB3
-}
-
-package "External Systems" {
-    rectangle "LLM Providers" as LLM #FFCCBC
+package "Jira Cloud" {
     rectangle "Jira Cloud" as JIRACLOUD #FFCCBC
-    rectangle "Zephyr Scale" as ZEPHYR #FFCCBC
 }
 
-UI --> Backend: HTML Requests
-Backend --> SQL: Query/Insert
-Backend --> ObjectStore: File Ops
-Backend --> AI: Generate Tests
-Backend --> JIRA: Project Data
-Backend --> EXEC: Execute Plan
-Backend --> SCRIPT: Manage Scripts
+package "Forge App (single deployable)" {
+    rectangle "Forge UI Kit\n(project page frontend)" as UI #E1F5FF
+    rectangle "Forge Functions\n(resolvers: test cases, cycles,\nAI generation, CI ingestion)" as Backend #C8E6C9
+    rectangle "Forge SQL\n(test cases, cycles, executions)" as SQL #F3E5F5
+    rectangle "Forge Custom Entities / KVS\n(scripts, config, cache)" as Store #F3E5F5
+    rectangle "webtrigger\n(CI/CD result ingestion)" as Webtrigger #C8E6C9
+    rectangle "scheduledTrigger\n(report generation)" as Scheduled #C8E6C9
+}
 
-AI --> LLM: Prompts
-JIRA --> JIRACLOUD: API Calls
-JIRA --> ZEPHYR: Sync Tests
-EXEC --> SCRIPT: Load Scripts
+package "External Systems (called directly via Forge egress)" {
+    rectangle "LLM Provider\n(OpenAI / Anthropic / etc.)" as LLM #FFECB3
+    rectangle "CI/CD\n(Jenkins, GitHub Actions, ...)" as CI #FFECB3
+    rectangle "Zephyr Scale / Xray\n(one-time migration import)" as MIGRATE #FFECB3
+}
+
+UI --> Backend: invoke()
+Backend --> SQL: Query/Insert (asApp)
+Backend --> Store: Read/Write (asApp)
+Backend --> JIRACLOUD: REST API (asUser/asApp)
+Backend --> LLM: Generate tests/scripts (egress)
+Backend --> MIGRATE: Import test cases (egress, one-time)
+
+CI --> Webtrigger: Push automation results
+Webtrigger --> SQL: Record TEST_EXECUTION
+
+Scheduled --> SQL: Read for reports
+Scheduled --> Store: Write generated report
+
+note bottom of Backend
+  No self-hosted microservices, Docker, or Kubernetes.
+  Everything runs as Forge functions inside Atlassian's
+  infrastructure. External calls (LLM, CI, migration)
+  go straight from a Forge function via declared egress
+  permissions in manifest.yml.
+end note
 
 @enduml

@@ -10,9 +10,20 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+  sql:
+    - key: main
+      engine: mysql
 resources:
   - key: main
     path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+  external:
+    fetch:
+      backend:
+        - address: api.openai.com
 app:
   runtime:
     name: nodejs24.x
